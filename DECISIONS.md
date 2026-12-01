@@ -17,3 +17,17 @@ Dated log of choices and why. Newest at the bottom.
 - **Cost of this choice:** about 1.1k prompt tokens of overhead per call even for a one-line prompt; each call is a fresh process (slower); tool calling is *emulated* and tool-argument schemas aren't validated by the gateway; `temperature`/`max_tokens` aren't supported; `tools` can't be combined with `response_format`. Our code therefore validates tool arguments itself and never sends sampling parameters.
 - **Escape hatch:** the endpoint, key and model all come from `.env` (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `MODEL`), so moving to a real API key needs no code change.
 - subAPI's own `.env` sets `SUBAPI_DEFAULT_PROVIDER=claude` and `SUBAPI_IGNORE_UNSUPPORTED_PARAMS=true`. The second protects against frameworks that send sampling parameters by default.
+
+## 2026-12-01: Tuesday: hand-rolled research loop (no framework)
+`discovery/raw_loop.py`: model call → tool calls → tool results appended → repeat, capped by `MAX_RESEARCH_STEPS`, then a forced JSON-only final call.
+
+**Live run** (fixture bundle, subAPI `claude/sonnet`, ddgs search): 3 model calls, 7 tool calls (the model batched 2–4 calls per turn), 3 cited findings (Shopify Sidekick, a reorder-forecasting app), ~15k input / 1k output tokens, **≈ $0.04 API-equivalent**, ~24 s of model time. Trace: `runs/live-raw-loop/trace.jsonl`.
+
+**What was tedious to hand-roll:**
+- **Message bookkeeping.** Echoing the assistant's `tool_calls` back in exactly the right shape, then one `role: tool` message per `tool_call_id`, in order. Getting it wrong just makes the gateway 400.
+- **Tool schemas twice.** A JSON schema for the model *and* my own argument validator, because subAPI's emulated tool calling doesn't validate arguments.
+- **The "done" protocol.** Deciding when the loop is finished (no tool calls), then coaxing a parseable JSON final answer (fence stripping, a follow-up ask when the reply was prose, and a forced final call after the step cap).
+- **Errors as data.** Every tool failure has to become a string the model can act on. Real example: `ddgs` *raises* on an empty search instead of returning `[]`, so a normal "no results" looked like an outage until I special-cased it (test added).
+- **No retries, no streaming, no state persistence, no pause-for-human.** Each of those would be more hand-written code, and they're exactly what Week 2 needs.
+
+**What this baseline is for:** Wednesday's framework spikes re-implement this same loop, so the comparison is like-for-like.

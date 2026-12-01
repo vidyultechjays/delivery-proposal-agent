@@ -86,3 +86,14 @@ def test_every_call_traced(env, monkeypatch):
     evs = env[1].events
     assert [e["tool"] for e in evs] == ["list_documents", "web_search"]
     assert evs[0]["ok"] is True and evs[1]["ok"] is False and "latency_ms" in evs[0] and "args" in evs[0]
+
+
+def test_ddgs_no_results_exception_is_empty_not_error(env, monkeypatch):
+    class DDGSException(Exception):
+        pass
+
+    def raise_empty(query, max_results):
+        raise DDGSException("No results found.")
+    monkeypatch.setattr(T, "_search_ddgs", raise_empty)
+    out = call(env, "web_search", {"query": "zzz"})
+    assert out.startswith("no results") and env[1].events[-1]["ok"] is True

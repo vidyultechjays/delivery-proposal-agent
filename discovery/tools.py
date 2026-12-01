@@ -58,7 +58,12 @@ def build_tools(bundle: Bundle, settings: Settings) -> dict[str, ToolSpec]:
                 raise ToolError("TAVILY_API_KEY not set")
             results = _search_tavily(query, max_results, settings.tavily_api_key)
         else:
-            results = _search_ddgs(query, max_results)
+            try:
+                results = _search_ddgs(query, max_results)
+            except Exception as e:  # ddgs raises instead of returning [] for an empty search
+                if "no results found" not in str(e).lower():
+                    raise
+                results = []
         if not results:
             return f"no results for '{query}'"
         return "\n".join(untrusted(r.get("href", ""), f"{r.get('title', '')}\n{r.get('body', '')}") for r in results)
