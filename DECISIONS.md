@@ -31,3 +31,32 @@ Dated log of choices and why. Newest at the bottom.
 - **No retries, no streaming, no state persistence, no pause-for-human.** Each of those would be more hand-written code, and they're exactly what Week 2 needs.
 
 **What this baseline is for:** Wednesday's framework spikes re-implement this same loop, so the comparison is like-for-like.
+
+## 2026-12-01: Wednesday: framework shortlist, spikes and choice
+
+**Shortlist (judged on this problem's needs, not popularity).** The needs: a staged flow (extract → gaps → research → options → report), an agentic tool loop for research, a **pause for human review** before the proposal (Week 2), **state that persists** across meetings (Week 2), and it must work through subAPI's emulated tool calling.
+
+| Candidate | Fit | Risk going in |
+|---|---|---|
+| LangGraph | Graph = our staged flow; `interrupt` for human review; checkpointers for persistence | Does `ChatOpenAI.bind_tools` survive subAPI's emulated tool calls? |
+| PydanticAI | Typed outputs everywhere (our stages are all typed); built-in usage limits | Staged flow + human pause are less central to it |
+| OpenAI Agents SDK | Built-in tracing and guardrails | Defaults to the Responses API, which subAPI returns **501** for. **Not spiked.** |
+
+**Spikes** (`spikes/`): the same research task, web_search only, through subAPI `claude/sonnet`:
+
+| | Hand-rolled (Tue) | LangGraph 1.2 | PydanticAI 2.77 |
+|---|---|---|---|
+| Worked through subAPI first try | yes (after bookkeeping fixes) | **yes** | **yes** |
+| Code lines | 61 | 40 | **26** |
+| Model requests / tool calls | 3 / 7 | 2 / 3 (parallel) | 2 / 3 (parallel) |
+| Tokens in / out | 14.8k / 1.0k | 7.7k / 1.3k | 6.1k / 1.1k |
+| Wall time | ~24 s | 22 s | 25 s |
+| Final answer | manual JSON parse + repair | manual JSON parse | **typed `Findings` object** (via an output tool, which sidesteps subAPI's "no tools + response_format" limit) |
+| Step cap | hand-written | hand-written in the router | built-in `UsageLimits(request_limit=…)` |
+
+**Decision: LangGraph** for orchestration.
+- **Why:** the deciding needs are in Week 2, not Week 1. A human-review pause (`interrupt`) and engagement state that persists across meetings (checkpointers) are first-class in LangGraph and map 1:1 onto our design. The graph is also literally the architecture diagram the README asks for, and each node is a place to put a guard.
+- **What we give up:** PydanticAI was shorter and gave typed output for free. We keep our own typed stage functions (`discovery/stages.py`, pydantic + one repair retry), so LangGraph only orchestrates and runs the research tool loop. The typed-output gap is small.
+- **Reversible?** Mostly. Evals and the CLI only call `run_engagement`, so swapping the orchestrator touches `discovery/pipeline.py` only.
+
+**Side finding worth keeping:** both spikes surfaced that "agentic merchant" may mean *making a store sellable to AI shopping agents* (Shopify/Google's Universal Commerce Protocol, agentic checkout), not only agents that run the store. The agent should flag that ambiguity, and it's a strong question for the real CTO conversation.
