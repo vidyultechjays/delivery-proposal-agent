@@ -66,7 +66,13 @@ def run_research(brief_so_far: Brief, bundle: Bundle, llm, tools: dict[str, Tool
             notes.append("research returned no parseable findings")
     if tool_results and all(t.startswith("ERROR:") for t in tool_results):
         notes.append("research unavailable")
-    findings = [Finding(id=f"L{i}", text=str(f.get("text", "")).strip(), url=str(f.get("url", "")).strip())
-                for i, f in enumerate((f for f in raw if isinstance(f, dict) and str(f.get("url", "")).startswith("http")), 1)]
+    findings = to_findings(raw)
     tracer.event("research", "stage", findings=len(findings), notes=notes)
     return findings, notes
+
+
+def to_findings(raw: list) -> list[Finding]:
+    """Keep only findings with an http(s) source URL, numbered L1, L2, ..."""
+    sourced = (f for f in raw if isinstance(f, dict) and str(f.get("url", "")).startswith("http"))
+    return [Finding(id=f"L{i}", text=str(f.get("text", "")).strip(), url=str(f.get("url", "")).strip())
+            for i, f in enumerate(sourced, 1)]

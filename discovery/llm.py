@@ -31,13 +31,15 @@ class LLMClient:
                               max_retries=0, timeout=150)
 
     def chat(self, messages: list[dict], *, step: str, tools: list[dict] | None = None,
-             json_mode: bool = False, model: str | None = None) -> ChatResult:
+             json_mode: bool = False, model: str | None = None, tool_choice: str | None = None) -> ChatResult:
         if tools and json_mode:
             raise ValueError("tools and json_mode can't be combined (subAPI limit)")
         model = model or self.settings.model
         kwargs: dict = {"model": model, "messages": messages}
         if tools:
             kwargs["tools"] = tools
+            if tool_choice:
+                kwargs["tool_choice"] = tool_choice
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
         start = time.perf_counter()
@@ -78,9 +80,9 @@ class FakeLLM:
         self.calls: list[dict] = []
 
     def chat(self, messages: list[dict], *, step: str, tools: list[dict] | None = None,
-             json_mode: bool = False, model: str | None = None) -> ChatResult:
+             json_mode: bool = False, model: str | None = None, tool_choice: str | None = None) -> ChatResult:
         self.calls.append({"messages": [dict(m) for m in messages], "step": step, "tools": tools,
-                           "json_mode": json_mode, "model": model})
+                           "json_mode": json_mode, "model": model, "tool_choice": tool_choice})
         if not self.script:
             raise AssertionError(f"FakeLLM script exhausted at step {step}")
         return self.script.pop(0)

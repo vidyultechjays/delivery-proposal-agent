@@ -60,3 +60,13 @@ Dated log of choices and why. Newest at the bottom.
 - **Reversible?** Mostly. Evals and the CLI only call `run_engagement`, so swapping the orchestrator touches `discovery/pipeline.py` only.
 
 **Side finding worth keeping:** both spikes surfaced that "agentic merchant" may mean *making a store sellable to AI shopping agents* (Shopify/Google's Universal Commerce Protocol, agentic checkout), not only agents that run the store. The agent should flag that ambiguity, and it's a strong question for the real CTO conversation.
+
+## 2026-12-02: Thursday: end-to-end pipeline on LangGraph
+- `discovery/pipeline.py`: the outer graph runs `extract_known → find_gaps → research → generate_options → render_report`. Research is a **subgraph** (`agent → tools → agent …`, then `finalize`), capped by `MAX_RESEARCH_STEPS`.
+- **Nodes call our own `LLMClient` and `call_tool`, not LangChain's `ChatOpenAI`.** This way every call is traced and priced, tool arguments are validated (subAPI doesn't), and tests can inject a fake model. LangGraph owns the flow and the state, which is what we chose it for. `langchain-openai` stays in the spikes group.
+- CLI: `python -m discovery run <bundle>`. It prints the report path and `steps/tokens/cost/latency`. A missing subAPI or an empty bundle exits with code 2 and a one-line message. A step that returns unusable JSON exits with code 1.
+- **Bug found in the first live run:** the research model sometimes "finished" on turn 1 with `{"findings": []}` and made no tool calls at all. subAPI emulates tool calling, and the model is free to return `tool_calls: []`. The report then had an empty Landscape, and nothing flagged it.
+  - **Fix:** `tool_choice="required"` on the first research turn only, so it must research at least once and can still stop when it chooses. Test: `test_first_research_turn_requires_a_tool_call`.
+  - After the fix: 11 tool calls, 6 cited findings, `$0.19`, 141 s.
+  - **Week 3 eval idea:** "research skipped" should be a trajectory check, not something we notice by luck.
+- **Cost note:** fetched pages make research the most expensive step: about 65k tokens per run, most of them in research. Worth watching in Week 2.

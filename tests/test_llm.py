@@ -77,3 +77,13 @@ def test_fake_llm_pops_in_order_and_records():
     assert f.chat([], step="1").content == "a"
     assert f.chat([], step="2").content == "b"
     assert [c["step"] for c in f.calls] == ["1", "2"]
+
+
+def test_tool_choice_sent_only_when_given(tmp_path):
+    stub = StubCompletions(_completion())
+    c, _ = _client(tmp_path, stub)
+    tools = [{"type": "function", "function": {"name": "web_search"}}]
+    c.chat([{"role": "user", "content": "x"}], step="s", tools=tools, tool_choice="required")
+    assert stub.kwargs["tool_choice"] == "required"
+    c.chat([{"role": "user", "content": "x"}], step="s", tools=tools)
+    assert "tool_choice" not in stub.kwargs

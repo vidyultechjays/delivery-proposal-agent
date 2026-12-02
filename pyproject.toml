@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "ddgs>=9.16.1",
     "httpx>=0.29.0",
+    "langgraph>=1.2.24",
     "openai>=3.61.0",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
@@ -30,6 +31,5 @@ dev = [
 ]
 spikes = [
     "langchain-openai>=1.8.5",
-    "langgraph>=1.2.24",
     "pydantic-ai-slim[openai]>=2.77.0",
 ]

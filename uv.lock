@@ -234,6 +234,7 @@ source = { editable = "." }
 dependencies = [
     { name = "ddgs" },
     { name = "httpx" },
+    { name = "langgraph" },
     { name = "openai" },
     { name = "pydantic" },
     { name = "python-dotenv" },
@@ -247,7 +248,6 @@ dev = [
 ]
 spikes = [
     { name = "langchain-openai" },
-    { name = "langgraph" },
     { name = "pydantic-ai-slim", extra = ["openai"] },
 ]
 
@@ -255,6 +255,7 @@ spikes = [
 requires-dist = [
     { name = "ddgs", specifier = ">=9.16.1" },
     { name = "httpx", specifier = ">=0.29.0" },
+    { name = "langgraph", specifier = ">=1.2.24" },
     { name = "openai", specifier = ">=3.61.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
@@ -266,7 +267,6 @@ requires-dist = [
 dev = [{ name = "pytest", specifier = ">=9.2.0" }]
 spikes = [
     { name = "langchain-openai", specifier = ">=1.8.5" },
-    { name = "langgraph", specifier = ">=1.2.24" },
     { name = "pydantic-ai-slim", extras = ["openai"], specifier = ">=2.77.0" },
 ]
 
