@@ -48,7 +48,9 @@ def test_end_to_end_writes_report_brief_trace(settings):
     assert result.report_path.exists() and result.trace_path.exists()
     brief_file = result.report_path.parent / "brief.json"
     assert brief_file.exists()
-    assert json.loads(brief_file.read_text(encoding="utf-8"))["known"][0]["id"] == "K1"
+    saved = json.loads(brief_file.read_text(encoding="utf-8"))
+    assert saved["known"][0]["id"] == "K1"
+    assert [k["id"] for k in saved["proposed_known"]] == [k["id"] for k in saved["known"]]  # nothing rejected here
     assert result.run_id.endswith("-bundle_basic") and result.report_path.parent.name == result.run_id
     assert result.steps > 0
     report = result.report_path.read_text(encoding="utf-8")

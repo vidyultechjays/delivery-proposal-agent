@@ -69,6 +69,11 @@ def _json_call(llm, messages: list[dict], model_cls: type[M], step: str) -> M:
 
 
 def extract_known(bundle: Bundle, llm, tracer: Tracer) -> list[KnownItem]:
+    return extract_known_with_proposed(bundle, llm, tracer)[1]
+
+
+def extract_known_with_proposed(bundle: Bundle, llm, tracer: Tracer) -> tuple[list[KnownItem], list[KnownItem]]:
+    """(what the model proposed, what survived the citation guard). Evals score the first, users see the second."""
     out = _json_call(llm, [{"role": "system", "content": _prompt("extract_known")},
                            {"role": "user", "content": _docs_block(bundle)}], _KnownOut, "extract_known")
     kept = []
@@ -84,7 +89,7 @@ def extract_known(bundle: Bundle, llm, tracer: Tracer) -> list[KnownItem]:
         if valid:
             kept.append(item.model_copy(update={"citations": valid}))
     tracer.event("extract_known", "stage", proposed=len(out.known), kept=len(kept))
-    return kept
+    return list(out.known), kept
 
 
 def find_gaps(bundle: Bundle, known: list[KnownItem], llm, tracer: Tracer) -> list[UnknownItem]:

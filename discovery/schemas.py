@@ -47,6 +47,7 @@ class Option(BaseModel):
 class Brief(BaseModel):
     bundle: str
     known: list[KnownItem] = []
+    proposed_known: list[KnownItem] = []  # the model's Known list before the citation guard (for evals)
     unknown: list[UnknownItem] = []
     findings: list[Finding] = []
     options: list[Option] = []

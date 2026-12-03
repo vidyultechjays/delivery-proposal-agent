@@ -93,3 +93,12 @@ def test_render_report_has_sections_and_citations():
     for h in ["## Known", "## Unknown & questions", "## Landscape", "## Options", "## Run notes"]:
         assert h in md
     assert "[01-notes:5]" in md and "https://shopify.example" in md and "stopped: max_steps" in md
+
+
+def test_extract_known_with_proposed_returns_raw_and_kept(tracer):
+    from discovery.stages import extract_known_with_proposed
+
+    bad = good_item(id="K2", quote="runs on Magento today")
+    proposed, kept = extract_known_with_proposed(BUNDLE, FakeLLM([j({"known": [good_item(), bad]})]), tracer)
+    assert [k.id for k in proposed] == ["K1", "K2"] and [k.id for k in kept] == ["K1"]
+    assert proposed[1].citations[0].quote == "runs on Magento today"  # raw, unfiltered

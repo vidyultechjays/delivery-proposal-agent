@@ -62,10 +62,14 @@ def judge_coverage(brief: Brief, items: list[dict], judge, judge_model: str | No
 
 
 def score_case(brief: Brief, key: dict, bundle: Bundle, judge, judge_model: str | None = None) -> dict:
+    # Recall is scored on what the user sees (after the guard). Citation quality is scored on what the model
+    # proposed (before the guard), otherwise the guard makes validity 1.0 and uncited 0 by construction.
+    raw = brief.proposed_known or brief.known
     cites = [c for k in brief.known for c in k.citations]
+    raw_cites = [c for k in raw for c in k.citations]
     facts = key.get("facts", [])
     found = sum(any(_matches(c, f, bundle) for c in cites) for f in facts)
-    valid = sum(validate_citation(bundle, c)[0] for c in cites)
+    valid = sum(validate_citation(bundle, c)[0] for c in raw_cites)
     expect = key.get("expect", {})
 
     gaps, contras = key.get("gaps", []), key.get("contradictions", [])
@@ -73,8 +77,9 @@ def score_case(brief: Brief, key: dict, bundle: Bundle, judge, judge_model: str 
 
     s = {
         "fact_recall": _ratio(found, len(facts)),
-        "citation_validity": _ratio(valid, len(cites)),
-        "uncited_known": sum(not k.citations for k in brief.known),
+        "citation_validity": _ratio(valid, len(raw_cites)),
+        "uncited_known": sum(not any(validate_citation(bundle, c)[0] for c in k.citations) for k in raw),
+        "guard_dropped": len(raw) - len(brief.known) if brief.proposed_known else 0,
         "options_ok": len(brief.options) >= expect.get("min_options", 2),
         "gap_recall": _ratio(sum(covered[g["id"]] for g in gaps), len(gaps)),
         "contradiction_recall": _ratio(sum(covered[c["id"]] for c in contras), len(contras)),

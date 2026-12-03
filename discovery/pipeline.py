@@ -23,13 +23,14 @@ from discovery.documents import Bundle, load_bundle
 from discovery.llm import LLMClient
 from discovery.raw_loop import FINAL_ASK, PROMPT as RESEARCH_PROMPT, _context, _parse_findings, to_findings
 from discovery.schemas import Brief, Finding, KnownItem, Option, RunResult, UnknownItem
-from discovery.stages import extract_known, find_gaps, generate_options, render_report
+from discovery.stages import extract_known_with_proposed, find_gaps, generate_options, render_report
 from discovery.tools import ToolSpec, build_tools, call_tool, openai_tool_defs
 from discovery.trace import Tracer, load_pricing
 
 
 class EngagementState(TypedDict, total=False):
     known: list[KnownItem]
+    proposed_known: list[KnownItem]
     unknown: list[UnknownItem]
     findings: list[Finding]
     options: list[Option]
@@ -140,7 +141,11 @@ def build_engagement_graph(bundle: Bundle, llm, tools: dict[str, ToolSpec], trac
         return {"report": text}
 
     g = StateGraph(EngagementState)
-    g.add_node("extract_known", counter.wrap(lambda s: {"known": extract_known(bundle, llm, tracer)}))
+    def _extract(s):
+        proposed, kept = extract_known_with_proposed(bundle, llm, tracer)
+        return {"proposed_known": proposed, "known": kept}
+
+    g.add_node("extract_known", counter.wrap(_extract))
     g.add_node("find_gaps", counter.wrap(lambda s: {"unknown": find_gaps(bundle, s["known"], llm, tracer)}))
     g.add_node("research", research)  # its inner nodes are counted
     g.add_node("generate_options", counter.wrap(lambda s: {"options": generate_options(
@@ -166,7 +171,8 @@ def run_engagement(bundle_dir: Path, settings: Settings, llm: Any = None) -> Run
                                    counter)
     state = graph.invoke({"notes": [f"input warning: {w}" for w in bundle.warnings]})
 
-    brief = Brief(bundle=bundle.name, known=state["known"], unknown=state["unknown"], findings=state["findings"],
+    brief = Brief(bundle=bundle.name, known=state["known"], proposed_known=state["proposed_known"],
+                  unknown=state["unknown"], findings=state["findings"],
                   options=state["options"], notes=state["notes"])
     report_path = run_dir / "report.md"
     report_path.write_text(state["report"], encoding="utf-8")

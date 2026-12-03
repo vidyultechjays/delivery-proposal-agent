@@ -183,3 +183,14 @@ def test_run_eval_saves_partial_results_before_stopping(tmp_path):
                  run_fn=run, judge=judge({"G1": True}))
     data = json.loads(Path(e.value.partial_results).read_text(encoding="utf-8"))
     assert [c["case"] for c in data["cases"]] == ["a1"] and data["incomplete"] is True
+
+
+def test_citation_checks_use_raw_output_before_the_guard(tmp_path):
+    # The agent's guard drops K3 (made-up quote). The scorer must still see it, or these checks can never fail.
+    k1, k2 = known(1, 4, "120 stores across Ohio"), known(2, 5, "Launch by March 2027")
+    k3 = known(3, 6, "They have a big budget")
+    b = brief([k1, k2]).model_copy(update={"proposed_known": [k1, k2, k3]})
+    s = score_case(b, KEY, bundle(tmp_path), judge({"G1": True}))
+    assert s["fact_recall"] == 1.0
+    assert abs(s["citation_validity"] - 2 / 3) < 1e-9 and s["uncited_known"] == 1 and s["guard_dropped"] == 1
+    assert s["passed"] is False

@@ -69,7 +69,8 @@ def summarize(rows: list[dict]) -> dict:
         return round(statistics.mean(vals), 3) if vals else None
 
     return {"cases": len(rows), "passed": sum(r.get("passed") is True for r in rows),
-            "errors": sum("error" in r for r in rows), **{f"mean_{m}": mean(m) for m in METRICS},
+            "errors": sum("error" in r for r in rows),
+            "guard_dropped": sum(r.get("guard_dropped", 0) for r in rows), **{f"mean_{m}": mean(m) for m in METRICS},
             "total_cost_usd": round(sum(r.get("cost_usd", 0) for r in rows), 4), "mean_latency_s": mean("latency_s")}
 
 
@@ -77,17 +78,18 @@ def format_table(data: dict) -> str:
     def cell(v):
         return "-" if v is None else f"{v:.2f}" if isinstance(v, float) else str(v)
 
-    head = ["case", "facts", "cites", "gaps", "contra", "uncited", "opts", "pass"]
+    head = ["case", "facts", "cites", "gaps", "contra", "uncited", "dropped", "opts", "pass"]
     lines = [" | ".join(head)]
     for r in data["cases"]:
         if "error" in r:
             lines.append(f"{r['case']} | ERROR: {r['error'][:80]}")
             continue
         lines.append(" | ".join([r["case"], *(cell(r.get(m)) for m in METRICS), str(r["uncited_known"]),
+                                 str(r.get("guard_dropped", 0)),
                                  str(r["options"]), "PASS" if r["passed"] else "fail"]))
     s = data["summary"]
     lines.append(f"\npassed {s['passed']}/{s['cases']} (errors: {s['errors']})  model={data['model']}  "
-                 f"judge={data['judge_model']}")
+                 f"judge={data['judge_model']}  guard dropped {s.get('guard_dropped', 0)} Known items")
     lines.append("means: " + "  ".join(f"{m}={cell(s[f'mean_{m}'])}" for m in METRICS))
     lines.append(f"total cost=${s['total_cost_usd']:.4f}  mean latency={cell(s['mean_latency_s'])}s")
     return "\n".join(lines)
