@@ -11,6 +11,10 @@ from discovery.config import Settings
 from discovery.trace import Tracer
 
 
+class ModelError(Exception):
+    """The endpoint is up but the model's reply was unusable (fails one run, not the whole session)."""
+
+
 class ModelUnavailable(Exception):
     pass
 
@@ -43,14 +47,21 @@ class LLMClient:
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
         start = time.perf_counter()
-        try:
-            resp = self._client.chat.completions.create(**kwargs)
-        except (openai.APIConnectionError, openai.APITimeoutError) as e:
-            raise self._unavailable(e) from e
-        except openai.APIStatusError as e:
-            if e.status_code == 429 or e.status_code >= 500:
+        for attempt in range(2):
+            try:
+                resp = self._client.chat.completions.create(**kwargs)
+                break
+            except (openai.APIConnectionError, openai.APITimeoutError) as e:
                 raise self._unavailable(e) from e
-            raise
+            except openai.APIStatusError as e:
+                if e.status_code == 502:  # subAPI: the model's reply was malformed; usually fine on a retry
+                    if attempt == 0:
+                        self.tracer.event(step, "retry", reason="502 bad model output")
+                        continue
+                    raise ModelError(f"{step}: the model returned malformed output twice (502)") from e
+                if e.status_code == 429 or e.status_code >= 500:
+                    raise self._unavailable(e) from e
+                raise
         latency = int((time.perf_counter() - start) * 1000)
         msg = resp.choices[0].message
         calls = [{"id": c.id, "name": c.function.name, "arguments": c.function.arguments}

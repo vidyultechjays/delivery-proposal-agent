@@ -87,3 +87,37 @@ def test_tool_choice_sent_only_when_given(tmp_path):
     assert stub.kwargs["tool_choice"] == "required"
     c.chat([{"role": "user", "content": "x"}], step="s", tools=tools)
     assert "tool_choice" not in stub.kwargs
+
+
+class FlakyCompletions:
+    """Raises the given errors in order, then returns the result."""
+
+    def __init__(self, errors, result):
+        self.errors, self.result, self.calls = list(errors), result, 0
+
+    def create(self, **kwargs):
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return self.result
+
+
+def _status(code):
+    req = httpx.Request("POST", "http://127.0.0.1:8787/v1/chat/completions")
+    return openai.APIStatusError("bad", response=httpx.Response(code, request=req), body=None)
+
+
+def test_502_bad_provider_output_is_retried_once(tmp_path):
+    stub = FlakyCompletions([_status(502)], _completion("ok"))
+    c, _ = _client(tmp_path, stub)
+    assert c.chat([{"role": "user", "content": "x"}], step="s").content == "ok" and stub.calls == 2
+
+
+def test_502_twice_is_a_model_error_not_unavailable(tmp_path):
+    from discovery.llm import ModelError
+
+    stub = FlakyCompletions([_status(502), _status(502)], _completion("ok"))
+    c, _ = _client(tmp_path, stub)
+    with pytest.raises(ModelError) as e:
+        c.chat([{"role": "user", "content": "x"}], step="s")
+    assert not isinstance(e.value, ModelUnavailable) and "subAPI running" not in str(e.value)

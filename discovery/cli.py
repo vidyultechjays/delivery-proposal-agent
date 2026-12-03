@@ -7,7 +7,7 @@ from pathlib import Path
 
 from discovery.config import load_settings
 from discovery.documents import BundleError
-from discovery.llm import ModelUnavailable
+from discovery.llm import ModelError, ModelUnavailable
 from discovery.stages import StageError
 
 
@@ -23,9 +23,16 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("--scenario", required=True)
     gen.add_argument("--seed", type=int, default=1)
     gen.add_argument("--out", type=Path, default=Path("evals/cases"))
+    ev = sub.add_parser("eval", help="run the agent on every eval case and score it against the answer keys")
+    ev.add_argument("--cases", type=Path, action="append",
+                    help="folder of cases (repeatable; default: evals/examples and evals/cases)")
+    ev.add_argument("--results", type=Path, default=Path("evals/results"), help="where to write the results JSON")
+    ev.add_argument("--model", help="model to evaluate (default: MODEL from .env); the judge stays JUDGE_MODEL")
     args = parser.parse_args(argv)
     if args.command == "gen":
         return _gen(args)
+    if args.command == "eval":
+        return _eval(args)
 
     from discovery.pipeline import run_engagement  # keep `--help` fast
     try:
@@ -33,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     except (ModelUnavailable, BundleError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    except StageError as e:
+    except (StageError, ModelError) as e:
         print(f"error: a step failed: {e}", file=sys.stderr)
         return 1
     print(result.report_path)
@@ -62,4 +69,24 @@ def _gen(args) -> int:
     t = tracer.totals()
     print(case)
     print(f"tokens={t['tokens_in'] + t['tokens_out']} cost=${t['cost_usd']:.4f}")
+    return 0
+
+
+def _eval(args) -> int:
+    import json
+
+    from evals.run import DEFAULT_DIRS, format_table, run_eval
+
+    settings = load_settings()
+    if args.model:
+        settings = settings.model_copy(update={"model": args.model})
+    try:
+        out = run_eval(args.cases or DEFAULT_DIRS, settings, results_dir=args.results)
+    except ModelUnavailable as e:
+        print(f"error: {e}", file=sys.stderr)
+        if getattr(e, "partial_results", None):
+            print(f"partial results saved: {e.partial_results}", file=sys.stderr)
+        return 2
+    print(format_table(json.loads(out.read_text(encoding="utf-8"))))
+    print(out)
     return 0
