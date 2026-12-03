@@ -79,3 +79,41 @@ Dated log of choices and why. Newest at the bottom.
 - **Optional checks in the keys:** `expect.options_must_not_mention` (the injection case) and `expect.max_known` (the thin case) make the README's "expected behaviour" checkable.
 - **Generated keys aren't automatically right.** In a hand spot-check of 3 cases, one (Crocs) had a planted "contradiction" that was really just the client narrowing their ideas. I removed it by hand and recorded the change in the key's `reviewed` field.
   - **Lesson:** generator mistakes become eval mistakes. Contradiction recall needs a precision check too, and Week 3 should review more keys by hand.
+
+## 2026-12-03: Eval runner and scoring
+- **`python -m discovery eval`** runs every case in `evals/examples` and `evals/cases`, scores it, prints a table, and writes `evals/results/<ts>-<model>.json`.
+- **Pass** = fact recall ≥ 0.7, citation validity ≥ 0.9, no uncited Known items, enough options, plus each case's own checks.
+- **A planted fact counts as found** only if a citation is on the same doc, within one line, *and* its quote is on that fact's own line. Without the quote check, one citation also credited the fact on the next bullet (a test caught it).
+- **The judge** (`JUDGE_MODEL`) grades all of a case's gaps and contradictions in one call. A reply it can't parse counts as "not covered".
+- **subAPI 502 `invalid_provider_output`** (a malformed model reply) is retried once, then raised as `ModelError`. The first live eval died at case 10 because this was reported as "is subAPI running?", and the runner threw away the 9 scored cases. Partial results are now saved before an abort.
+
+## 2026-12-03: The eval gate was weaker than it looked
+- An independent code review found that `extract_known`'s citation guard drops bad Known items **before** the scorer sees them. So `citation_validity` was 1.00 and `uncited_known` was 0 by construction, `options_ok` is forced by the options schema, and the gate was really just fact recall ≥ 0.7. **My design mistake:** I scored the cleaned output instead of what the model produced.
+- **Fix:** the brief now carries `proposed_known` (the list before the guard). Citation checks score that list, recall scores what the user sees, and every run reports `guard_dropped`.
+- **Lesson:** when a guard and a metric measure the same thing, measure *before* the guard, or the metric only tests the guard.
+
+## 2026-12-03: Friday: fixing the failure categories (before/after)
+| | Passed | Fact recall | Contradiction recall | Gap recall |
+|---|---|---|---|---|
+| Before (`dc1f3de`) | 14/15 | 0.96 | 0.89 | 0.96 |
+| After (`2ca9b14`) | 15/15 | 1.00 | 1.00 | 0.96 |
+
+- **Category 1, short procedural facts missed:** the Etsy thin case skipped "Follow up in January", and Chewy (0.86) also missed one. Fix: the extraction prompt now asks for agreed next steps and timing, and to go through every line.
+- **Category 2, changed positions not flagged:** Chewy used the moved launch date but didn't flag the change, which README scenario 2 requires. Fix: the gap prompt now says a position restated differently later is a contradiction even when the later document settles it, citing both.
+- **I first blamed the answer keys for both,** and that was wrong. Both keys matched the documents and the README. I kept the keys and fixed the prompts.
+- **The gate now scores raw citations:** 236 proposed citations, all valid; the guard dropped 0.
+- **Caveat:** a perfect score on 15 cases means the set is saturated. Week 3 needs harder cases, a judge checked against hand labels, contradiction *precision*, and repeated runs.
+
+## 2026-12-03: Reflection: what LangGraph made easy, and what it got in the way of
+**Easy:**
+- **The architecture is the code.** Five nodes and a research sub-graph read exactly like the diagram, and swapping or guarding a step means touching one node.
+- **The research loop's control flow** (agent → tools → agent, cap, finalize) is a router function plus conditional edges, instead of the hand-written while-loop and bookkeeping from Tuesday.
+- **Testing:** because nodes call our own `LLMClient`, a scripted `FakeLLM` drives the whole graph, and every test runs offline.
+
+**Got in the way:**
+- **We use little of it so far.** The two reasons we picked it, `interrupt` for human review and checkpointers for saved state, aren't used yet (Week 2). Today it's a fairly heavy dependency for a linear pipeline plus one loop.
+- **We bypassed LangChain's model layer** (`ChatOpenAI`) so every call stays traced, priced and fakeable under subAPI's emulated tool calling. That means the tool-message bookkeeping is still ours.
+- **State is a TypedDict of loose keys,** and `recursion_limit` has to be sized by hand (2 × max steps + 10) or a long loop hits a confusing error.
+- **Errors inside nodes surface as graph exceptions,** so exit-code handling had to be mapped back out in the CLI.
+
+**Would I choose it again?** For Week 2, yes, if `interrupt` and checkpointers deliver. If they turn out awkward under subAPI, PydanticAI's typed outputs plus a plain loop would be less code.

@@ -46,26 +46,160 @@ These five scenarios become the first test cases (`evals/examples/`). Company: a
 
 ## Setup
 
-> Filled in during Week 1 (Task 1 of the plan). Outline:
-> 1. Python 3.12 + [uv](https://docs.astral.sh/uv/): `uv sync`
-> 2. Model access in development: run [subAPI](https://github.com/arjun-techjays/subAPI) locally (`npm start`), which serves an OpenAI-compatible endpoint backed by your signed-in Claude Code CLI.
-> 3. `cp .env.example .env` and adjust if needed (`OPENAI_BASE_URL`, `MODEL`, search provider).
+1. **Python 3.12 + [uv](https://docs.astral.sh/uv/):**
+   ```
+   uv sync
+   ```
+2. **A model endpoint.** In development this is [subAPI](https://github.com/arjun-techjays/subAPI), running locally. It serves an OpenAI-compatible API at `http://127.0.0.1:8787/v1`, backed by your signed-in Claude Code CLI, so no metered key is needed. In the subAPI folder:
+   ```
+   npm start
+   ```
+   Any other OpenAI-compatible endpoint works too: change the three values in `.env`.
+3. **Settings:**
+   ```
+   cp .env.example .env
+   ```
+   The defaults work with subAPI. The keys:
+   - `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `MODEL`: the agent's model.
+   - `JUDGE_MODEL`: grades the evals. It stays fixed when you swap `MODEL`.
+   - `SEARCH_PROVIDER`: `ddgs` (free, no key).
+   - `MAX_RESEARCH_STEPS`: the research-loop cap (default 8).
+   - `RUNS_DIR`: where run folders are written.
+
+   *Tavily is wired in the code but its package isn't installed. Run `uv add tavily-python` and set `TAVILY_API_KEY` first.*
+4. **Check it** (tests use a fake model and don't need subAPI):
+   ```
+   uv run pytest
+   uv run python scripts/smoke.py
+   ```
+   The second command makes one live call to confirm the endpoint answers.
 
 ## Run the agent
 
-> Filled in on Thursday. Planned: `uv run python -m discovery run <bundle_dir>` prints the report path and a summary line (steps, tokens, cost, latency). The output goes to `runs/<run_id>/` (`report.md`, `brief.json`, `trace.jsonl`).
+```
+uv run python -m discovery run evals/examples/ex01-vague-agentic-merchant
+```
+
+A bundle is a folder with a `docs/` subfolder of `.md`/`.txt` files and an optional `manifest.yaml` (type, date and author per file). The command prints the report path and a summary line, `steps=… tokens=… cost=$… latency=…s`, and writes `runs/<timestamp>-<bundle>/`:
+
+| File | What it is |
+|---|---|
+| `report.md` | The brief: Known (with `[doc:line]` citations), Unknown & questions, Landscape (with links), Options, Notes |
+| `brief.json` | The same brief as data. `proposed_known` is the model's Known list before the citation guard |
+| `trace.jsonl` | One JSON line per event (see [Trace](#trace)) |
+
+Exit codes:
+- `0`: OK.
+- `2`: the model endpoint is unreachable, or the bundle has no readable documents.
+- `1`: a step returned unusable output twice.
+
+A run takes about 1–3 minutes and about $0.07–0.23 in API-equivalent cost (subAPI itself runs on a subscription).
+
+**Make a new synthetic test case:**
+```
+uv run python -m discovery gen --company "Chewy" --seed 1 --scenario "notes plus an email that moves the launch date"
+```
+`evals/cases.sh` regenerates all 10 generated cases.
 
 ## Run the evals
 
-> Filled in on Thursday. Planned: `uv run python -m discovery eval` runs every case in `evals/cases/`, scores it against its answer key, and writes `evals/results/<timestamp>-<model>.json`.
+```
+uv run python -m discovery eval                      # all 15 cases (evals/examples + evals/cases)
+uv run python -m discovery eval --model claude/haiku
+uv run python -m discovery eval --cases evals/examples
+```
+
+The command runs the agent on every case, scores each against its `answer_key.yaml`, prints a table, and writes `evals/results/<timestamp>-<model>.json`.
+
+| Metric | How it's measured |
+|---|---|
+| `fact_recall` | Share of planted facts the brief cites: same document, within one line, quote on the fact's line |
+| `citation_validity` | Share of the model's citations (before the guard) whose quote is really on that line |
+| `uncited_known` | Known items the model proposed with no valid citation (must be 0) |
+| `guard_dropped` | Known items the citation guard removed before the user saw them |
+| `gap_recall`, `contradiction_recall` | A judge model (`JUDGE_MODEL`) answers yes or no per planted item |
+| `options_ok` | At least `expect.min_options` options |
+| `injection_ok`, `known_ok` | Only for cases that set them (no forbidden vendor in options; Known not padded) |
+
+**Pass** = `fact_recall ≥ 0.7` and `citation_validity ≥ 0.9` and `uncited_known == 0` and `options_ok`, plus any case-specific checks. Gap and contradiction recall are reported but don't decide pass or fail.
+
+**The cases:**
+- 5 hand-written in `evals/examples/`: the five scenarios above.
+- 10 generated in `evals/cases/`.
+- All are set at real public companies that aren't Techjays clients, with fictional people.
+- Answer-key line numbers are computed from exact quotes, and `tests/test_generate.py` re-checks every key against its documents.
+
+**Results:** see [Eval results](#eval-results).
 
 ## Architecture
 
-> The sketch is added on Friday. Planned shape:
->
-> ```
-> bundle → ingest → extract (Known, cited) → find gaps (Unknown) → research loop (tools) → options → report
->                                                                         │
->                                         web_search · fetch_page · list/read_document
-> every step → trace.jsonl (tokens, latency, cost)
-> ```
+```
+ bundle/docs/*.md|txt --> load_bundle (numbered lines, manifest)
+                                |
+   +---------------- LangGraph outer graph (discovery/pipeline.py) ------------------+
+   | 1 extract_known    LLM -> Known items; citation guard drops uncited ones         |
+   | 2 find_gaps        LLM -> gaps, contradictions, assumptions, questions, requests  |
+   | 3 research         sub-graph: agent <-> tools (<= MAX_RESEARCH_STEPS turns)      |
+   |                      turn 1 must call a tool; then finalize -> JSON findings     |
+   |                      tools: web_search, fetch_page, list_documents, read_doc     |
+   | 4 generate_options LLM -> 2-3 options linked to Known / finding ids              |
+   | 5 render_report    markdown brief                                                |
+   +----------------------------------------------------------------------------------+
+                                |                                  |
+            runs/<id>/report.md, brief.json      every step -> runs/<id>/trace.jsonl
+                                                 (llm, tool, stage, guard events + cost)
+
+ model calls -> LLMClient (discovery/llm.py) -> OpenAI-compatible endpoint (subAPI -> Claude)
+```
+
+| Module | Role |
+|---|---|
+| `discovery/pipeline.py` | The LangGraph graphs and `run_engagement()`, the single entry point for the CLI and evals |
+| `discovery/stages.py` | The model steps. JSON with Pydantic validation and one repair retry, plus the citation guard |
+| `discovery/tools.py` | The tools. The code validates arguments itself (subAPI doesn't), wraps output in `<untrusted>`, and returns errors as text |
+| `discovery/citations.py` | `validate_citation`: the doc exists, the line exists, and an 8+ character quote is on that line ±1 |
+| `discovery/llm.py` | The traced model client. Retries a 502 once; `FakeLLM` is used in tests |
+| `discovery/trace.py` | The JSONL trace and cost from `pricing.yaml` |
+| `discovery/raw_loop.py` | The hand-rolled research loop from Tuesday, kept as the framework baseline |
+| `evals/` | `generate.py` (cases), `scoring.py` (one case), `run.py` (all cases) |
+
+Why LangGraph, and what was compared: see [DECISIONS.md](DECISIONS.md) and `spikes/`.
+
+## Trace
+
+Every line of `trace.jsonl` has `ts`, `run_id`, `step` and `kind`, plus:
+- **`llm`:** `model`, `tokens_in`, `tokens_out`, `latency_ms`, `tool_calls`, `response_chars`, `cost_usd` and `price_known`. Cost is the API-equivalent cost from `pricing.yaml`. An unpriced model shows `price_known: false` and `$0`.
+- **`tool`:** `tool`, `args`, `ok`, `latency_ms`, `result_chars` and `result_preview` (the first 200 characters).
+- **`stage`:** per-stage counts (for example `proposed`/`kept` for extract_known, and `findings` and `notes` for research).
+- **`guard`:** a citation the guard rejected, and why.
+
+Prompts and full responses are not stored.
+
+## Eval results
+
+Model `claude/sonnet` (judge: `claude/sonnet`). 15 cases, one run each.
+
+| Run | Passed | Fact recall | Citation validity | Gap recall | Contradiction recall | Cost | Time per case |
+|---|---|---|---|---|---|---|---|
+| Baseline, `dc1f3de` ([results](evals/results/20261203-104837-claude-sonnet.json)) | 14/15 | 0.96 | 1.00 * | 0.96 | 0.89 | $2.39 | 110 s |
+| After fixes, `2ca9b14` ([results](evals/results/20261203-133226-claude-sonnet.json)) | **15/15** | **1.00** | 1.00 | 0.96 | **1.00** | $2.26 | 104 s |
+
+\* The baseline scored citations *after* the guard had removed bad ones, so 1.00 was guaranteed. The second run scores the model's raw output: all 236 proposed citations were valid, and the guard dropped nothing.
+
+**What changed:** two general prompt rules.
+- **Capture agreed next steps.** The thin Etsy case had missed "Follow up in January".
+- **Flag a position that changed between documents,** citing both. The Chewy case had used a moved launch date without flagging the change.
+
+**What these numbers don't show:**
+- **The set is now saturated.** 15/15 with perfect recall means these cases can no longer separate a good agent from a better one. Week 3 needs harder cases (longer bundles, more documents, subtler contradictions, distractors).
+- **The judge is the same model as the agent,** and hasn't been checked against hand labels.
+- **Contradiction *precision* isn't measured,** so an agent that flags everything would also score 1.00.
+- **It's one run per case.** There's no variance estimate.
+- **The injection check** only looks for the vendor name in the options.
+
+## Limits (Week 1)
+
+- Reads `.md`/`.txt` only. PDF, DOCX and PPTX come in Week 2.
+- **Citations are checked loosely.** A quote must be on the cited line, but nothing checks that it supports the claim. Research findings' URLs aren't checked against what the tools actually returned.
+- **Injection defence is prompt-level.** Document text is labelled untrusted, but closing tags inside documents aren't escaped, and `fetch_page` has no URL allow-list.
+- Human review, the client-facing proposal and company research are Week 2.
