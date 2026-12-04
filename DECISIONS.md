@@ -124,3 +124,16 @@ Dated log of choices and why. Newest at the bottom.
 - **`eval` exit code:** 1 when any case fails, so a script or CI can gate on it.
 - **Checked by:** 16 new tests (each watched failing first), the full suite (112 passed), and one live run of ex01 (exit 0, $0.12, 97 s; `fetch_page` worked on a real page and a 403 was handled).
 - **Still open for Week 2:** grounding findings' URLs in what the tools returned, and checking that a citation supports its claim.
+
+## 2026-12-04: Web search: DuckDuckGo (`ddgs`) for Week 1
+*Decided on 2026-12-01 when building the research tools; written up here because it was only mentioned in passing.*
+- **Choice:** `SEARCH_PROVIDER=ddgs` by default. The `ddgs` library needs no key, no sign-up and no money, so the agent and the evals ran from day one. Paid search APIs (Tavily, Exa) need a key requested through the bootcamp organisers, which wouldn't have arrived in time for Week 1.
+- **Why it's good enough for now:** the agent needs a few relevant links per open question, then reads the best pages with `fetch_page`. Snippets only have to point it at the right page.
+- **What we accepted:**
+  - It isn't an official API. It reads DuckDuckGo's results pages, so it can break or be rate-limited without warning.
+  - Its snippets are short and noisier than an AI-oriented search API.
+  - Results vary between runs, which adds noise to eval scores.
+  - It raises an exception for "no results" (handled, with a test; see Tuesday).
+- **Not measured:** we never compared it with Tavily on the eval cases. This was a choice made for availability, not proven quality.
+- **Reversible:** search is one setting. `tools.py` already has a Tavily path (`SEARCH_PROVIDER=tavily` plus `TAVILY_API_KEY`), but `tavily-python` isn't installed yet.
+- **Week 2:** get a Tavily key, run the same eval cases with each provider, and compare findings, landscape quality, cost and latency before choosing.
