@@ -175,6 +175,8 @@ Every line of `trace.jsonl` has `ts`, `run_id`, `step` and `kind`, plus:
 
 Prompts and full responses are not stored.
 
+**Sample run:** [`docs/sample-run/20261203-133227-ex01-vague-agentic-merchant/`](docs/sample-run/20261203-133227-ex01-vague-agentic-merchant/) is the trigger case from the after-fix eval run, kept in the repo because `runs/` is git-ignored. It has the report, `brief.json` and the trace: 6 model calls, 9 tool calls (one `fetch_page` failed and the agent carried on), about 101 s and $0.17.
+
 ## Eval results
 
 Model `claude/sonnet` (judge: `claude/sonnet`). 15 cases, one run each.
