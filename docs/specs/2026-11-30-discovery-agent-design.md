@@ -42,16 +42,16 @@ This agent does that first pass: **a bundle of supporting documents in (meeting 
 
 - **No real client data.** All inputs are **synthetic document bundles** set at **real public companies that are not Techjays clients**, with fictional people and conversations. The real CTO notes and documents may only be used privately after Rise Up.
 - **Repo requirements (from Week 1):** `README.md` (problem, user, task, definition of done, why-an-agent paragraph, setup, how to run the agent, how to run the evals, architecture sketch); `DECISIONS.md` (dated choices and reasons); **a step-by-step trace for every run** (model calls, tool calls, results, tokens, latency); keys only in `.env` (the evaluator copies it); must work from a fresh clone.
-- **Submission:** `bootcamp-submit` by Fri 6 PM IST each week, onto a locked branch in "the bootcamp repo" (playbook wording; whether that is a shared repo or this project's own repo is unconfirmed). Repo location and tool install come from the POC (Shun/Arjun). The playbook also says to pitch a self-chosen project to a lead first.
+- **Submission:** `bootcamp-submit` by Fri 6 PM IST each week, onto a locked branch in "the bootcamp repo" (playbook wording; whether that is a shared repo or this project's own repo is unconfirmed). Repo location and tool install come from the bootcamp organisers. The playbook also says to pitch a self-chosen project to a lead first.
 - **Time:** ~1 hr/weekday. Today (Tue Dec 1) the Week 1 Monday tasks are still outstanding.
-- **Models via subAPI for development.** `github.com/arjun-techjays/subAPI` is a local OpenAI-compatible gateway (`http://127.0.0.1:8787/v1`) backed by the signed-in Claude Code CLI. Implications:
+- **Models via subAPI for development.** subAPI is an internal, local OpenAI-compatible gateway (`http://127.0.0.1:8787/v1`) backed by the signed-in Claude Code CLI. Implications:
   - No metered key needed to start. Model names: `claude/sonnet`, `claude/haiku`, `claude/opus`.
   - Tool calling is **emulated** (JSON envelope), parameter schemas are **not validated**, `tools` can't be combined with `response_format`, and `temperature`/`max_tokens` are rejected unless `SUBAPI_IGNORE_UNSUPPORTED_PARAMS=true`.
   - Each call is a fresh CLI process: slower, about 0.8k tokens of overhead, stateless.
   - It reports token usage, not dollars. Cost is computed from tokens × published price (see 5.5).
   - It's documented for macOS/Linux; on Windows it's untested. Only Claude is available here (Codex isn't installed).
   - The agent reads `OPENAI_BASE_URL` / `OPENAI_API_KEY` / model from `.env`, so it can point at a real API key later with no code change.
-- **Web search** still needs its own key (Tavily or Exa via Ajith), or a free fallback (DuckDuckGo search library).
+- **Web search** still needs its own key (Tavily or Exa, requested through the bootcamp organisers), or a free fallback (DuckDuckGo search library).
 
 ## 4. Approaches
 
@@ -97,7 +97,7 @@ State is one typed object (Pydantic) carrying documents and their segments, Know
 ### 5.2 Tools
 - `web_search(query)` + `fetch_page(url)`: Week 1.
 - `list_documents()` / `read_document(doc_id, locator_range)`: Week 1. Lets the agent fetch documents on demand instead of stuffing everything into the prompt, and re-check what was actually said.
-- `company_research(domain)`: Week 2. Public context on the client company (business, recent news, hiring signals, likely pains in the areas the documents touch). It wraps or ports the Knowledge Graph POC (`D:\Projects\Knowledge graph POC`). The builder decides whether to call it as a service or lift the code.
+- `company_research(domain)`: Week 2. Public context on the client company (business, recent news, hiring signals, likely pains in the areas the documents touch).
 - `stakeholder_context(role)`: Week 2. What the speaker's **role** typically cares about. **No research on real individuals.**
 
 ### 5.3 Rules
@@ -118,7 +118,7 @@ Every run writes `runs/<timestamp>/trace.jsonl`. Each step records: step name, m
 ## 6. Week-by-week plan (aligned to the playbook)
 
 ### Week 1 — Frameworks (submit Fri Dec 4, 6 PM IST)
-- **Catch-up (Tue morning):** pitch to Shun/Arjun; get the bootcamp repo and `bootcamp-submit`, then run `bootcamp-submit check`; start subAPI and confirm a call works from `.env`. README problem statement, the why-an-agent paragraph, 5 example bundles with expected behaviour.
+- **Catch-up (Tue morning):** pitch to the bootcamp organisers; get the bootcamp repo and `bootcamp-submit`, then run `bootcamp-submit check`; start subAPI and confirm a call works from `.env`. README problem statement, the why-an-agent paragraph, 5 example bundles with expected behaviour.
 - **Tue:** hand-rolled loop (no framework) through subAPI with `web_search` + `read_document` and a max-steps cap. Log in DECISIONS.md what was tedious.
 - **Wed:** shortlist the three in §4, spike the top 2 (≤2 h each, loop + one tool), choose, record the decision. Book office hours.
 - **Thu:** rebuild `ingest → extract → find_gaps → research → options → report` in the chosen framework. Trace per run. Generator → **10–15 eval cases**. Simple pass/fail eval runner (Known recall from the answer key, citation validity, no uncited client claims, ≥2 options produced).
@@ -140,7 +140,7 @@ Every run writes `runs/<timestamp>/trace.jsonl`. Each step records: step name, m
 
 ## 7. Decided vs. left to the builder
 
-**Decided:** pipeline shape with an agentic research step; input is a bundle of typed supporting documents (text/Markdown in Wk 1, PDF/DOCX/PPTX in Wk 2); Python; subAPI for development (configurable base URL); synthetic document bundles at real public non-client companies with a planted answer key; citation + provenance rules; Week 2 company research via the KG POC; no individual-level research; the playbook's week structure.
+**Decided:** pipeline shape with an agentic research step; input is a bundle of typed supporting documents (text/Markdown in Wk 1, PDF/DOCX/PPTX in Wk 2); Python; subAPI for development (configurable base URL); synthetic document bundles at real public non-client companies with a planted answer key; citation + provenance rules; Week 2 company research as a tool; no individual-level research; the playbook's week structure.
 
 **Left to the builder:** the framework (chosen by Wednesday's spike, LangGraph the front-runner); search provider; trace format details; eval library (pytest / pydantic_evals / DeepEval); report format; rubric wording; which real public companies to set the bundles at.
 
@@ -148,4 +148,4 @@ Every run writes `runs/<timestamp>/trace.jsonl`. Each step records: step name, m
 - Pitch approval from a lead, and the bootcamp repo + `bootcamp-submit` install.
 - The "team-facing" expectations doc and the `bootcamp-submit` build brief the playbook mentions.
 - Whether the Google Form write-up is still required alongside `bootcamp-submit`.
-- A web-search API key (Tavily/Exa) via Ajith, or accept the free DuckDuckGo fallback.
+- A web-search API key (Tavily/Exa) through the bootcamp organisers, or accept the free DuckDuckGo fallback.

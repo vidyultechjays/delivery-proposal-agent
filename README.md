@@ -50,7 +50,7 @@ These five scenarios become the first test cases (`evals/examples/`). Company: a
    ```
    uv sync
    ```
-2. **A model endpoint.** In development this is [subAPI](https://github.com/arjun-techjays/subAPI), running locally. It serves an OpenAI-compatible API at `http://127.0.0.1:8787/v1`, backed by your signed-in Claude Code CLI, so no metered key is needed. In the subAPI folder:
+2. **A model endpoint.** In development this is the internal subAPI gateway (ask the bootcamp organisers for access), running locally. It serves an OpenAI-compatible API at `http://127.0.0.1:8787/v1`, backed by your signed-in Claude Code CLI, so no metered key is needed. In the subAPI folder:
    ```
    npm start
    ```
