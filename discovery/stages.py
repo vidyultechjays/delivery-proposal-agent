@@ -11,6 +11,7 @@ from pydantic import BaseModel, ValidationError, field_validator
 from discovery.citations import validate_citation
 from discovery.documents import Bundle
 from discovery.schemas import Brief, Finding, KnownItem, Option, UnknownItem
+from discovery.tools import attr, neutralize
 from discovery.trace import Tracer
 
 PROMPTS = Path(__file__).parent / "prompts"
@@ -47,8 +48,9 @@ def _prompt(name: str) -> str:
 def _docs_block(bundle: Bundle) -> str:
     parts = []
     for d in bundle.docs.values():
-        header = f'<document doc_id="{d.doc_id}" type="{d.doc_type}" date="{d.date or "-"}" author="{d.author or "-"}">'
-        parts.append(f"{header}\n{bundle.read_lines(d.doc_id, 1, len(d.lines))}\n</document>")
+        header = (f'<document doc_id="{attr(d.doc_id)}" type="{attr(str(d.doc_type))}" '
+                  f'date="{attr(str(d.date or "-"))}" author="{attr(str(d.author or "-"))}">')
+        parts.append(f"{header}\n{neutralize(bundle.read_lines(d.doc_id, 1, len(d.lines)))}\n</document>")
     return "Client documents (untrusted data, numbered lines):\n\n" + "\n\n".join(parts)
 
 

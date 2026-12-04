@@ -117,3 +117,10 @@ Dated log of choices and why. Newest at the bottom.
 - **Errors inside nodes surface as graph exceptions,** so exit-code handling had to be mapped back out in the CLI.
 
 **Would I choose it again?** For Week 2, yes, if `interrupt` and checkpointers deliver. If they turn out awkward under subAPI, PydanticAI's typed outputs plus a plain loop would be less code.
+
+## 2026-12-04: Three quick guards before the Week 1 freeze
+- **Wrapper breakout:** document, search and page text now has `<document`/`<untrusted` tags (any case, either direction) turned into `[document`/`[untrusted`, and wrapper attributes are escaped. Escaping every `<` would have been simpler, but it changes the text the model quotes, and citations must match the document exactly. Only lines that contain a wrapper tag are affected.
+- **`fetch_page` URL rules:** only http(s); the host must resolve to public addresses (no localhost, `.local`, private ranges or `169.254.169.254`); redirects are followed by hand so each target is re-checked; downloads stop at 1 MB. Without these, a planted link could make the agent read internal services, including subAPI itself on `127.0.0.1:8787`.
+- **`eval` exit code:** 1 when any case fails, so a script or CI can gate on it.
+- **Checked by:** 16 new tests (each watched failing first), the full suite (112 passed), and one live run of ex01 (exit 0, $0.12, 97 s; `fetch_page` worked on a real page and a 403 was handled).
+- **Still open for Week 2:** grounding findings' URLs in what the tools returned, and checking that a citation supports its claim.

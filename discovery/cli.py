@@ -87,6 +87,8 @@ def _eval(args) -> int:
         if getattr(e, "partial_results", None):
             print(f"partial results saved: {e.partial_results}", file=sys.stderr)
         return 2
-    print(format_table(json.loads(out.read_text(encoding="utf-8"))))
+    data = json.loads(out.read_text(encoding="utf-8"))
+    print(format_table(data))
     print(out)
-    return 0
+    s = data["summary"]
+    return 0 if s["passed"] == s["cases"] else 1  # non-zero when any case fails, so scripts and CI can gate on it

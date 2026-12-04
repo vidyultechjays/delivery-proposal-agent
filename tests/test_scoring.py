@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from discovery.documents import load_bundle
 from discovery.llm import ChatResult, FakeLLM
 from discovery.schemas import Brief, Citation, KnownItem, Option, UnknownItem
@@ -194,3 +196,19 @@ def test_citation_checks_use_raw_output_before_the_guard(tmp_path):
     assert s["fact_recall"] == 1.0
     assert abs(s["citation_validity"] - 2 / 3) < 1e-9 and s["uncited_known"] == 1 and s["guard_dropped"] == 1
     assert s["passed"] is False
+
+
+def _fake_results(tmp_path, passed):
+    out = tmp_path / "res.json"
+    rows = [{"case": "a", "passed": True}, {"case": "b", "passed": passed}]
+    out.write_text(json.dumps({"cases": rows, "summary": {"cases": 2, "passed": 1 + passed}}), encoding="utf-8")
+    return out
+
+
+@pytest.mark.parametrize("passed,code", [(True, 0), (False, 1)])
+def test_cli_eval_exit_code_reflects_pass_fail(tmp_path, monkeypatch, passed, code):
+    import evals.run as R
+    from discovery import cli
+    monkeypatch.setattr(R, "run_eval", lambda *a, **k: _fake_results(tmp_path, passed))
+    monkeypatch.setattr(R, "format_table", lambda data: "table")
+    assert cli.main(["eval", "--results", str(tmp_path)]) == code

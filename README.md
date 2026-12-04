@@ -109,7 +109,7 @@ uv run python -m discovery eval --model claude/haiku
 uv run python -m discovery eval --cases evals/examples
 ```
 
-The command runs the agent on every case, scores each against its `answer_key.yaml`, prints a table, and writes `evals/results/<timestamp>-<model>.json`.
+The command runs the agent on every case, scores each against its `answer_key.yaml`, prints a table, and writes `evals/results/<timestamp>-<model>.json`. It exits 0 when every case passes, 1 when any case fails, and 2 if the model endpoint goes down (partial results are still saved).
 
 | Metric | How it's measured |
 |---|---|
@@ -203,5 +203,5 @@ Model `claude/sonnet` (judge: `claude/sonnet`). 15 cases, one run each.
 
 - Reads `.md`/`.txt` only. PDF, DOCX and PPTX come in Week 2.
 - **Citations are checked loosely.** A quote must be on the cited line, but nothing checks that it supports the claim. Research findings' URLs aren't checked against what the tools actually returned.
-- **Injection defence is prompt-level.** Document text is labelled untrusted, but closing tags inside documents aren't escaped, and `fetch_page` has no URL allow-list.
+- **Injection defence is mostly prompt-level.** Document and web text is wrapped as untrusted, and wrapper tags inside it are defused, so a planted `</document>` can't break out. `fetch_page` only opens public http(s) addresses (it refuses localhost, private networks and cloud metadata, and re-checks every redirect) and downloads at most 1 MB per page. The model can still be swayed by persuasive text; the eval's injection check only looks at the options.
 - Human review, the client-facing proposal and company research are Week 2.
