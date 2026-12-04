@@ -80,7 +80,7 @@ These five scenarios become the first test cases (`evals/examples/`). Company: a
 uv run python -m discovery run evals/examples/ex01-vague-agentic-merchant
 ```
 
-A bundle is a folder with a `docs/` subfolder of `.md`/`.txt` files and an optional `manifest.yaml` (type, date and author per file). The command prints the report path and a summary line, `steps=… tokens=… cost=$… latency=…s`, and writes `runs/<timestamp>-<bundle>/`:
+A bundle is a folder with a `docs/` subfolder of `.md`, `.txt` or Word `.docx` files and an optional `manifest.yaml` (type, date and author per file). The command prints the report path and a summary line, `steps=… tokens=… cost=$… latency=…s`, and writes `runs/<timestamp>-<bundle>/`:
 
 | File | What it is |
 |---|---|
@@ -100,6 +100,21 @@ A run takes about 1–3 minutes and about $0.07–0.23 in API-equivalent cost (s
 uv run python -m discovery gen --company "Chewy" --seed 1 --scenario "notes plus an email that moves the launch date"
 ```
 `evals/cases.sh` regenerates all 10 generated cases.
+
+## Web UI (optional)
+
+```
+uv run python -m frontend
+```
+
+Then open http://127.0.0.1:8000. It uses only the standard library and listens only on your own machine.
+- **New run:** drop in `.md`, `.txt` or Word `.docx` files (up to 10), set each file's type, date and author or role, and start a run. Uploads are saved under `runs/uploads/`, which git ignores. Use synthetic, public or internal material, never client data.
+- **Live progress:** the five steps tick off as they finish, with model calls, tool calls, tokens, cost and elapsed time.
+- **Brief tab:** Known, Unknown, Landscape and Options. Click a citation to jump to that exact line in the source document.
+- **Trace tab:** every model call, tool call, stage result and guard decision from `trace.jsonl`.
+- **Runs list:** every past run, including eval runs.
+
+Only one run at a time, because there's one model gateway. It's a viewer and launcher around `run_engagement()`; the agent itself doesn't depend on it.
 
 ## Run the evals
 
@@ -201,7 +216,7 @@ Model `claude/sonnet` (judge: `claude/sonnet`). 15 cases, one run each.
 
 ## Limits (Week 1)
 
-- Reads `.md`/`.txt` only. PDF, DOCX and PPTX come in Week 2.
+- Reads `.md`, `.txt` and Word `.docx`. In a Word file, each paragraph is one line and each table row is one line (`cell | cell`); tracked insertions are kept and deletions dropped. Headers, footers, footnotes, comments and images aren't read. The old `.doc` format, PDF and PPTX come in Week 2.
 - **Citations are checked loosely.** A quote must be on the cited line, but nothing checks that it supports the claim. Research findings' URLs aren't checked against what the tools actually returned.
 - **Injection defence is mostly prompt-level.** Document and web text is wrapped as untrusted, and wrapper tags inside it are defused, so a planted `</document>` can't break out. `fetch_page` only opens public http(s) addresses (it refuses localhost, private networks and cloud metadata, and re-checks every redirect) and downloads at most 1 MB per page. The model can still be swayed by persuasive text; the eval's injection check only looks at the options.
 - Human review, the client-facing proposal and company research are Week 2.

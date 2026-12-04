@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from discovery.documents import SUPPORTED, load_bundle
+from discovery.documents import TEXT_SUFFIXES, load_bundle
 
 MAX_REGENERATIONS = 2
 MIN_QUOTE = 8
@@ -76,7 +76,7 @@ def _build_key(data: dict, company: str, scenario: str, seed: int) -> tuple[dict
     docs: dict[str, dict] = {}
     for d in data["documents"]:
         name = str(d.get("filename", ""))
-        if Path(name).suffix not in SUPPORTED or "/" in name or "\\" in name:
+        if Path(name).suffix not in TEXT_SUFFIXES or "/" in name or "\\" in name:
             raise GenerationError(f"bad filename {name!r} (use .md or .txt, no folders)")
         if not str(d.get("text", "")).strip():
             raise GenerationError(f"document {name} is empty")

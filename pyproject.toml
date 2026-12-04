@@ -23,7 +23,7 @@ build-backend = "hatchling.build"
 packages = ["discovery", "evals"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "frontend/tests"]
 
 [dependency-groups]
 dev = [

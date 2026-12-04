@@ -61,3 +61,94 @@ def test_unsupported_extension_ignored_with_warning(tmp_path):
     b = load_bundle(_bundle(tmp_path, {"a.md": b"hi\n", "deck.pdf": b"%PDF"}))
     assert "deck" not in b.docs
     assert any("deck.pdf" in w for w in b.warnings)
+
+
+# --- Word (.docx) ----------------------------------------------------------------------
+
+W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+
+
+def make_docx(body_xml: str, extra: dict[str, bytes] | None = None) -> bytes:
+    """A minimal .docx: a zip holding word/document.xml."""
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("word/document.xml", f'<?xml version="1.0"?><w:document {W}><w:body>{body_xml}</w:body></w:document>')
+        for name, data in (extra or {}).items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+def p(*runs: str) -> str:
+    return "<w:p>" + "".join(f"<w:r><w:t xml:space=\"preserve\">{r}</w:t></w:r>" for r in runs) + "</w:p>"
+
+
+def test_docx_paragraphs_become_numbered_lines(tmp_path):
+    body = p("Requirements") + p("Launch by ", "March 2027.") + "<w:p/>" + p("Budget: TBD")
+    b = load_bundle(_bundle(tmp_path, {"03-rfp.docx": make_docx(body)}))
+    d = b.docs["03-rfp"]
+    assert d.lines == ["Requirements", "Launch by March 2027.", "", "Budget: TBD"]
+    assert b.read_lines("03-rfp", 2, 2) == "2: Launch by March 2027."
+
+
+def test_docx_tables_become_one_line_per_row(tmp_path):
+    def cell(t):
+        return f"<w:tc>{p(t)}</w:tc>"
+    table = ("<w:tbl><w:tr>" + cell("Item") + cell("Owner") + "</w:tr><w:tr>" + cell("SSO") + cell("IT")
+             + "</w:tr></w:tbl>")
+    b = load_bundle(_bundle(tmp_path, {"t.docx": make_docx(p("Before") + table + p("After"))}))
+    assert b.docs["t"].lines == ["Before", "Item | Owner", "SSO | IT", "After"]
+
+
+def test_docx_tabs_breaks_and_tracked_changes(tmp_path):
+    body = ("<w:p><w:r><w:t>A</w:t><w:tab/><w:t>B</w:t><w:br/><w:t>C</w:t></w:r></w:p>"
+            "<w:p><w:ins><w:r><w:t>kept insert</w:t></w:r></w:ins>"
+            "<w:del><w:r><w:delText>deleted text</w:delText></w:r></w:del></w:p>")
+    b = load_bundle(_bundle(tmp_path, {"x.docx": make_docx(body)}))
+    assert b.docs["x"].lines == ["A\tB", "C", "kept insert"]
+
+
+@pytest.mark.parametrize("data,why", [
+    (b"not a zip at all", "not a valid Word file"),
+    (make_docx("").replace(b"word/document.xml", b"word/other00000.xml"), "not a valid Word file"),
+])
+def test_bad_docx_skipped_with_warning(tmp_path, data, why):
+    b = load_bundle(_bundle(tmp_path, {"a.md": b"hi\n", "bad.docx": data}))
+    assert "bad" not in b.docs
+    assert any("bad.docx" in w and why in w for w in b.warnings)
+
+
+def test_docx_with_doctype_is_refused(tmp_path):
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]>'
+                                        f'<w:document {W}><w:body>{p("&a;")}</w:body></w:document>')
+    b = load_bundle(_bundle(tmp_path, {"a.md": b"hi\n", "evil.docx": buf.getvalue()}))
+    assert "evil" not in b.docs and any("evil.docx" in w for w in b.warnings)
+
+
+def test_docx_text_too_large_is_refused(tmp_path, monkeypatch):
+    import discovery.documents as D
+    monkeypatch.setattr(D, "MAX_DOCX_XML_BYTES", 200)
+    b = load_bundle(_bundle(tmp_path, {"a.md": b"hi\n", "big.docx": make_docx(p("x" * 500))}))
+    assert "big" not in b.docs and any("big.docx" in w and "too large" in w for w in b.warnings)
+
+
+def test_empty_docx_skipped(tmp_path):
+    b = load_bundle(_bundle(tmp_path, {"a.md": b"hi\n", "blank.docx": make_docx("<w:p/>")}))
+    assert "blank" not in b.docs and any("blank.docx" in w and "empty" in w for w in b.warnings)
+
+
+def test_old_doc_format_is_unsupported(tmp_path):
+    b = load_bundle(_bundle(tmp_path, {"a.md": b"hi\n", "old.doc": b"\xd0\xcf\x11\xe0"}))
+    assert "old" not in b.docs and any("old.doc" in w and "unsupported" in w for w in b.warnings)
+
+
+def test_docx_reads_text_inside_content_controls(tmp_path):
+    body = p("Intro") + f"<w:sdt><w:sdtContent>{p('Inside a control')}</w:sdtContent></w:sdt>" + p("End")
+    b = load_bundle(_bundle(tmp_path, {"c.docx": make_docx(body)}))
+    assert b.docs["c"].lines == ["Intro", "Inside a control", "End"]

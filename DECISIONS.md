@@ -137,3 +137,24 @@ Dated log of choices and why. Newest at the bottom.
 - **Not measured:** we never compared it with Tavily on the eval cases. This was a choice made for availability, not proven quality.
 - **Reversible:** search is one setting. `tools.py` already has a Tavily path (`SEARCH_PROVIDER=tavily` plus `TAVILY_API_KEY`), but `tavily-python` isn't installed yet.
 - **Week 2:** get a Tavily key, run the same eval cases with each provider, and compare findings, landscape quality, cost and latency before choosing.
+
+## 2026-12-04: Word (.docx) intake
+- **Why now:** real client material often arrives as Word documents (requirements, RFPs), and the bundle loader only read `.md`/`.txt`.
+- **How:** `discovery/documents.py` reads `word/document.xml` from the .docx zip with the standard library (`zipfile` + `ElementTree`), so no new dependency. Each paragraph becomes one numbered line, a line break inside a paragraph starts a new line, and each table row becomes one line (`cell | cell`). Text inside content controls is included. The result goes through the same numbered-line path as text files, so citations and the citation guard work unchanged.
+- **Choices:**
+  - **Tracked changes:** insertions kept, deletions dropped, so the agent reads the document as it would read if the changes were accepted.
+  - **Not read:** headers, footers, footnotes, comments, text boxes and images. These rarely hold requirements, and each would need its own citation scheme.
+  - **Safety:** a .docx is untrusted input. A file whose text XML is over 20 MB uncompressed (a zip bomb) or that has a DOCTYPE (entity tricks) is skipped with a warning, as is a corrupt file. The old binary `.doc` format isn't supported.
+  - **python-docx was the alternative.** It handles the same body text but adds a dependency (with lxml) the night before the freeze, for no gain on body paragraphs and tables.
+- **Checked by:** 10 new loader tests and 7 upload tests (each watched failing first), plus a live run on a requirements document saved by real Microsoft Word with a heading, bullets and a table, alongside a Markdown call note. All 14 lines read correctly. 10 Known items cite the Word file, including two table rows. The guard dropped nothing. Both planted contradictions were flagged (launch date, point-of-sale API timing), plus a real third one. Cost $0.10, 91 s.
+- **Not done:** the eval set has no Word cases yet. Week 2 should render some cases to .docx and check recall doesn't drop.
+
+## 2026-12-04: A local web UI
+- **What:** `python -m frontend` serves one page at `127.0.0.1:8000`. You upload documents, watch a run's steps live, and read the brief with click-through citations, the trace and the source documents. It calls the same `run_engagement()` the CLI and evals use, so it adds no second code path for the agent.
+- **Why now:** to show the brief and the trace side by side at show-and-tell, and as the starting point for Week 2's human-review screen.
+- **Choices:**
+  - **Standard library only** (`http.server` plus one HTML file), so no new dependencies.
+  - **Loopback only.** The server rejects other `Host` headers (against DNS rebinding) and only accepts JSON posts (against simple cross-site form posts). Uploaded text is always rendered as text, never as HTML.
+  - **Upload checks:** at most 10 files; `.md`/`.txt` up to 200k characters, `.docx` up to 5 MB and it must parse; one run at a time. File names are cleaned (odd characters become `_`, brackets allowed) rather than rejected, because real names like `Notes (1).docx` were being refused. Paths, drive letters and names that clean to the same file are still refused.
+- **Checked by:** 45 tests (upload checks, path tricks, the single-run lock, errors and the HTTP endpoints), and live runs from the browser on synthetic bundles.
+- **Lesson:** the first real upload was a real meeting transcript, against the bootcamp's no-client-data rule. The page now says to use synthetic, public or internal material only. A data-handling check belongs in the Week 2 harness.
